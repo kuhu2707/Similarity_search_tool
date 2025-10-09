@@ -1,7 +1,7 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import os
-from rag_system import RAGSystem
+from rag_system_lite import RAGSystem
 import tempfile
 import logging
 

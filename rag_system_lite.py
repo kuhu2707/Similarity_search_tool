@@ -2,8 +2,8 @@ import os
 import logging
 from typing import List, Dict, Optional
 import numpy as np
-from sentence_transformers import SentenceTransformer
-import faiss
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
 from groq import Groq
 import PyPDF2
 from utils import chunk_text, clean_text
@@ -14,31 +14,23 @@ logger = logging.getLogger(__name__)
 
 class RAGSystem:
     def __init__(self):
-        """Initialize the RAG system with embeddings model and Groq client"""
-        self.embedding_model = None
-        self.vector_store = None
+        """Initialize the RAG system with TF-IDF vectorizer and Groq client"""
+        self.vectorizer = TfidfVectorizer(max_features=1000, stop_words='english')
         self.document_chunks = []
+        self.document_vectors = None
         self.groq_client = None
         self.is_initialized = False
         
         self._initialize_models()
     
     def _initialize_models(self):
-        """Initialize the embedding model and Groq client"""
+        """Initialize the TF-IDF vectorizer and Groq client"""
         try:
-            # Initialize sentence transformer for embeddings
-            logger.info("Loading sentence transformer model...")
-            self.embedding_model = SentenceTransformer('all-MiniLM-L6-v2')
-            
             # Initialize Groq client
             groq_api_key = os.getenv("GROQ_API_KEY", "")
             if not groq_api_key:
                 logger.warning("GROQ_API_KEY not found in environment variables")
-                # Try common alternative names
-                groq_api_key = os.getenv("GROQ_KEY", "")
-                if not groq_api_key:
-                    logger.error("No Groq API key found. Please set GROQ_API_KEY environment variable.")
-                    return False
+                return False
             
             self.groq_client = Groq(api_key=groq_api_key)
             logger.info("RAG system initialized successfully")
@@ -75,54 +67,38 @@ class RAGSystem:
             logger.error(f"Error extracting text from PDF: {str(e)}")
             raise
     
-    def create_embeddings(self, chunks: List[str]) -> np.ndarray:
-        """Create embeddings for text chunks"""
+    def create_vectors(self, chunks: List[str]) -> np.ndarray:
+        """Create TF-IDF vectors for text chunks"""
         try:
-            logger.info(f"Creating embeddings for {len(chunks)} chunks...")
-            embeddings = self.embedding_model.encode(chunks, show_progress_bar=True)
-            logger.info(f"Created embeddings with shape: {embeddings.shape}")
-            return embeddings
+            logger.info(f"Creating TF-IDF vectors for {len(chunks)} chunks...")
+            vectors = self.vectorizer.fit_transform(chunks)
+            logger.info(f"Created vectors with shape: {vectors.shape}")
+            return vectors
             
         except Exception as e:
-            logger.error(f"Error creating embeddings: {str(e)}")
-            raise
-    
-    def build_vector_store(self, embeddings: np.ndarray):
-        """Build FAISS vector store from embeddings"""
-        try:
-            # Initialize FAISS index
-            dimension = embeddings.shape[1]
-            self.vector_store = faiss.IndexFlatL2(dimension)
-            
-            # Add embeddings to the index
-            self.vector_store.add(embeddings.astype('float32'))
-            
-            logger.info(f"Built vector store with {self.vector_store.ntotal} vectors")
-            
-        except Exception as e:
-            logger.error(f"Error building vector store: {str(e)}")
+            logger.error(f"Error creating vectors: {str(e)}")
             raise
     
     def similarity_search(self, query: str, k: int = 5) -> List[Dict]:
         """Perform similarity search to find relevant chunks"""
         try:
-            # Create embedding for query
-            query_embedding = self.embedding_model.encode([query])
+            # Create vector for query
+            query_vector = self.vectorizer.transform([query])
             
-            # Search for similar vectors
-            distances, indices = self.vector_store.search(
-                query_embedding.astype('float32'), k
-            )
+            # Calculate cosine similarity
+            similarities = cosine_similarity(query_vector, self.document_vectors)[0]
+            
+            # Get top k indices
+            top_indices = np.argsort(similarities)[::-1][:k]
             
             # Prepare results
             results = []
-            for i, (distance, idx) in enumerate(zip(distances[0], indices[0])):
-                if idx < len(self.document_chunks):
+            for idx in top_indices:
+                if idx < len(self.document_chunks) and similarities[idx] > 0:
                     results.append({
                         'text': self.document_chunks[idx],
-                        'distance': float(distance),
-                        'index': int(idx),
-                        'similarity': max(0, 1 - (distance / 2))  # Convert distance to similarity
+                        'similarity': float(similarities[idx]),
+                        'index': int(idx)
                     })
             
             logger.info(f"Found {len(results)} similar chunks for query")
@@ -157,7 +133,7 @@ Please provide a clear and accurate answer based on the context provided. If you
                         "content": prompt
                     }
                 ],
-                model="llama3-8b-8192",  # You can change this to other available models
+                model="llama3-8b-8192",
                 temperature=0.3,
                 max_tokens=1000
             )
@@ -185,11 +161,8 @@ Please provide a clear and accurate answer based on the context provided. If you
             if not self.document_chunks:
                 raise Exception("No text chunks created from PDF")
             
-            # Create embeddings
-            embeddings = self.create_embeddings(self.document_chunks)
-            
-            # Build vector store
-            self.build_vector_store(embeddings)
+            # Create TF-IDF vectors
+            self.document_vectors = self.create_vectors(self.document_chunks)
             
             self.is_initialized = True
             logger.info("PDF processed successfully and ready for queries")
@@ -244,17 +217,18 @@ Please provide a clear and accurate answer based on the context provided. If you
     def is_ready(self) -> bool:
         """Check if the RAG system is ready for queries"""
         return (self.is_initialized and 
-                self.vector_store is not None and 
+                self.document_vectors is not None and 
                 len(self.document_chunks) > 0 and
-                self.embedding_model is not None and
+                self.vectorizer is not None and
                 self.groq_client is not None)
     
     def reset(self):
         """Reset the RAG system"""
         try:
-            self.vector_store = None
+            self.document_vectors = None
             self.document_chunks = []
             self.is_initialized = False
+            self.vectorizer = TfidfVectorizer(max_features=1000, stop_words='english')
             logger.info("RAG system reset successfully")
             
         except Exception as e:
