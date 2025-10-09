@@ -1,8 +1,0 @@
-[browser]
-# This tells Streamlit to use 'localhost' in the browser and for the URL it displays.
-# This fixes the URL confusion.
-serverAddress = "localhost"
-
-[server]
-# This is the magic setting that automatically opens your browser.
-launchBrowser = true
