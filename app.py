@@ -70,15 +70,15 @@ def reset_conversation():
         st.error(f"Error resetting conversation: {str(e)}")
 
 # Main title
-st.title("📚 PDF ChatBot with RAG System")
-st.markdown("Upload a PDF and ask questions about its content using advanced AI")
+st.title("PDF ChatBot")
+st.markdown("Upload a PDF and ask questions about its content")
 
 # Sidebar for PDF upload
 with st.sidebar:
-    st.header("📄 PDF Upload")
+    st.header("PDF Upload")
     
     # Reset button
-    if st.button("🔄 Reset Conversation", use_container_width=True):
+    if st.button("Reset Conversation", use_container_width=True):
         reset_conversation()
     
     st.divider()
@@ -97,29 +97,29 @@ with st.sidebar:
             st.session_state.current_pdf = uploaded_file.name
             st.session_state.messages = []
         
-        st.success(f"✅ PDF uploaded: {uploaded_file.name}")
+        st.success(f"PDF uploaded: {uploaded_file.name}")
         
         # Process PDF button
         if not st.session_state.pdf_processed:
-            if st.button("🔄 Process PDF", use_container_width=True):
+            if st.button("Process PDF", use_container_width=True):
                 with st.spinner("Processing PDF... This may take a moment."):
                     result = upload_pdf_to_backend(uploaded_file)
                     
                     if result and result.get("success"):
                         st.session_state.pdf_processed = True
-                        st.success("✅ PDF processed successfully!")
+                        st.success("PDF processed successfully!")
                         st.rerun()
                     else:
-                        st.error("❌ Failed to process PDF")
+                        st.error("Failed to process PDF")
         else:
-            st.success("✅ PDF ready for questions!")
+            st.success("PDF ready for questions!")
     
     # PDF info
-    if st.session_state.pdf_processed:
-        st.divider()
-        st.markdown("### 📊 Document Status")
-        st.markdown("✅ **Ready for Questions**")
-        st.markdown("You can now ask questions about the uploaded PDF content.")
+    # if st.session_state.pdf_processed:
+    #     st.divider()
+    #     st.markdown("###Document Status")
+    #     st.markdown("**Ready for Questions**")
+    #     st.markdown("You can now ask questions about the uploaded PDF content.")
 
 # Main chat interface
 if st.session_state.pdf_processed:
@@ -134,7 +134,7 @@ if st.session_state.pdf_processed:
                 
                 # Display source context for assistant messages
                 if message["role"] == "assistant" and "context" in message:
-                    with st.expander("📄 Source Context"):
+                    with st.expander("Source Context"):
                         st.markdown(message["context"])
     
     # Chat input
@@ -166,7 +166,7 @@ if st.session_state.pdf_processed:
                     
                     # Display source context
                     if context:
-                        with st.expander("📄 Source Context"):
+                        with st.expander("Source Context"):
                             st.markdown(context)
                 else:
                     error_msg = "Sorry, I encountered an error while processing your question. Please try again."
@@ -178,7 +178,7 @@ if st.session_state.pdf_processed:
 
 else:
     # Welcome screen
-    st.markdown("## 🚀 Getting Started")
+    st.markdown("## Get Started With Chatboat")
     
     col1, col2, col3 = st.columns(3)
     
@@ -200,25 +200,25 @@ else:
         Start asking questions about your PDF content!
         """)
     
-    st.divider()
+    # st.divider()
     
-    st.markdown("""
-    ## 🔍 What you can do:
+    # st.markdown("""
+    # ## What you can do:
     
-    - **Ask specific questions** about the content of your PDF
-    - **Request summaries** of sections or the entire document
-    - **Find information** quickly using natural language queries
-    - **Get contextual answers** with source references
+    # - **Ask specific questions** about the content of your PDF
+    # - **Request summaries** of sections or the entire document
+    # - **Find information** quickly using natural language queries
+    # - **Get contextual answers** with source references
     
-    **Example questions:**
-    - "What is the main topic of this document?"
-    - "Can you summarize the key points?"
-    - "What does the document say about [specific topic]?"
-    """)
+    # **Example questions:**
+    # - "What is the main topic of this document?"
+    # - "Can you summarize the key points?"
+    # - "What does the document say about [specific topic]?"
+    # """)
 
 # Footer
-st.divider()
-st.markdown(
-    "<p style='text-align: center; color: gray;'>Powered by RAG System with Groq AI 🤖</p>", 
-    unsafe_allow_html=True
-)
+# st.divider()
+# st.markdown(
+#     "<p style='text-align: center; color: gray;'>Powered by RAG System with Groq AI </p>", 
+#     unsafe_allow_html=True
+# )

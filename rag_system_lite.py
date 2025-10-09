@@ -1,3 +1,5 @@
+
+
 import os
 import logging
 from typing import List, Dict, Optional
@@ -30,6 +32,7 @@ class RAGSystem:
             groq_api_key = os.getenv("GROQ_API_KEY", "")
             if not groq_api_key:
                 logger.warning("GROQ_API_KEY not found in environment variables")
+                # This doesn't stop the app, but queries will fail.
                 return False
             
             self.groq_client = Groq(api_key=groq_api_key)
@@ -50,8 +53,7 @@ class RAGSystem:
                 for page_num, page in enumerate(pdf_reader.pages):
                     try:
                         page_text = page.extract_text()
-                        if page_text.strip():
-                            text += f"\n--- Page {page_num + 1} ---\n"
+                        if page_text and page_text.strip():
                             text += page_text + "\n"
                     except Exception as e:
                         logger.warning(f"Error extracting text from page {page_num + 1}: {str(e)}")
@@ -88,13 +90,15 @@ class RAGSystem:
             # Calculate cosine similarity
             similarities = cosine_similarity(query_vector, self.document_vectors)[0]
             
-            # Get top k indices
-            top_indices = np.argsort(similarities)[::-1][:k]
+            # Get top k indices where similarity > 0
+            top_indices = np.argsort(similarities)[::-1]
             
             # Prepare results
             results = []
             for idx in top_indices:
-                if idx < len(self.document_chunks) and similarities[idx] > 0:
+                if len(results) >= k:
+                    break
+                if idx < len(self.document_chunks) and similarities[idx] > 0.1: # Add a threshold
                     results.append({
                         'text': self.document_chunks[idx],
                         'similarity': float(similarities[idx]),
@@ -111,7 +115,9 @@ class RAGSystem:
     def generate_answer(self, query: str, context: str) -> str:
         """Generate answer using Groq API with RAG context"""
         try:
-            # Construct prompt for RAG
+            if not self.groq_client:
+                return "Error: Groq API client is not initialized. Please check your GROQ_API_KEY."
+
             prompt = f"""Based on the following context from the document, answer the user's question. If the context doesn't contain enough information to answer the question, say so clearly.
 
 Context:
@@ -121,19 +127,18 @@ Question: {query}
 
 Please provide a clear and accurate answer based on the context provided. If you cannot find the answer in the context, please state that clearly."""
 
-            # Call Groq API
             chat_completion = self.groq_client.chat.completions.create(
                 messages=[
                     {
                         "role": "system",
-                        "content": "You are a helpful assistant that answers questions based on provided document context. Always be accurate and cite the context when possible."
+                        "content": "You are a helpful assistant that answers questions based on provided document context."
                     },
                     {
                         "role": "user",
                         "content": prompt
                     }
                 ],
-                model="llama-3.1-8b-instant",
+                model="llama-3.1-8b-instant", # Using a standard available model
                 temperature=0.3,
                 max_tokens=1000
             )
@@ -151,17 +156,14 @@ Please provide a clear and accurate answer based on the context provided. If you
         try:
             logger.info(f"Processing PDF: {pdf_path}")
             
-            # Extract text from PDF
             text = self.extract_text_from_pdf(pdf_path)
             
-            # Chunk the text
             self.document_chunks = chunk_text(text, chunk_size=1000, overlap=200)
             logger.info(f"Created {len(self.document_chunks)} chunks")
             
             if not self.document_chunks:
                 raise Exception("No text chunks created from PDF")
             
-            # Create TF-IDF vectors
             self.document_vectors = self.create_vectors(self.document_chunks)
             
             self.is_initialized = True
@@ -181,7 +183,6 @@ Please provide a clear and accurate answer based on the context provided. If you
             
             logger.info(f"Processing query: {question[:100]}...")
             
-            # Find relevant chunks
             relevant_chunks = self.similarity_search(question, k=5)
             
             if not relevant_chunks:
@@ -191,17 +192,11 @@ Please provide a clear and accurate answer based on the context provided. If you
                     "confidence": 0
                 }
             
-            # Prepare context from top chunks
-            context_parts = []
-            for chunk in relevant_chunks[:3]:  # Use top 3 most relevant chunks
-                context_parts.append(chunk['text'])
+            context_parts = [chunk['text'] for chunk in relevant_chunks[:3]]
+            context = "\n\n---\n\n".join(context_parts)
             
-            context = "\n\n".join(context_parts)
-            
-            # Generate answer
             answer = self.generate_answer(question, context)
             
-            # Calculate overall confidence
             avg_similarity = np.mean([chunk['similarity'] for chunk in relevant_chunks[:3]])
             
             return {
@@ -233,3 +228,4 @@ Please provide a clear and accurate answer based on the context provided. If you
             
         except Exception as e:
             logger.error(f"Error resetting RAG system: {str(e)}")
+

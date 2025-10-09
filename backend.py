@@ -1,19 +1,30 @@
+
+
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import os
 from rag_system_lite import RAGSystem
 import tempfile
 import logging
+from dotenv import load_dotenv
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
+load_dotenv()
+
+# Configure logging to see detailed output in your terminal
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 CORS(app)
 
-# Initialize RAG system
+# --- STATE MANAGEMENT ---
+# This is the correct way to handle state.
+# A single instance of RAGSystem is created when the server starts.
+# This same object will handle all user requests, remembering the processed PDF.
+logger.info("Initializing RAG System...")
 rag_system = RAGSystem()
+logger.info("RAG System initialized.")
+
 
 @app.route('/health', methods=['GET'])
 def health_check():
@@ -41,6 +52,7 @@ def upload_pdf():
         
         try:
             # Process PDF with RAG system
+            logger.info(f"Processing PDF from temporary path: {temp_path}")
             success = rag_system.process_pdf(temp_path)
             
             if success:
@@ -50,6 +62,7 @@ def upload_pdf():
                     "message": f"PDF '{file.filename}' processed successfully"
                 })
             else:
+                logger.error("rag_system.process_pdf returned False.")
                 return jsonify({
                     "success": False, 
                     "error": "Failed to process PDF"
@@ -61,7 +74,7 @@ def upload_pdf():
                 os.unlink(temp_path)
     
     except Exception as e:
-        logger.error(f"Error processing PDF upload: {str(e)}")
+        logger.error(f"Error processing PDF upload: {str(e)}", exc_info=True)
         return jsonify({
             "success": False, 
             "error": f"Internal server error: {str(e)}"
@@ -81,17 +94,20 @@ def query_pdf():
             return jsonify({"success": False, "error": "Empty question provided"}), 400
         
         # Check if PDF has been processed
+        # This check relies on the is_ready() method in your RAGSystem class
         if not rag_system.is_ready():
+            logger.warning("Query attempted before PDF was processed.")
             return jsonify({
                 "success": False, 
                 "error": "No PDF has been processed yet. Please upload and process a PDF first."
             }), 400
         
         # Get answer using RAG system
+        logger.info(f"Querying with question: {question[:50]}...")
         result = rag_system.query(question)
         
         if result:
-            logger.info(f"Successfully answered question: {question[:50]}...")
+            logger.info(f"Successfully answered question.")
             return jsonify({
                 "success": True,
                 "answer": result.get("answer", "I couldn't find a relevant answer."),
@@ -99,13 +115,14 @@ def query_pdf():
                 "confidence": result.get("confidence", 0)
             })
         else:
+            logger.error("rag_system.query returned None or False.")
             return jsonify({
                 "success": False,
                 "error": "Failed to generate answer"
             }), 500
     
     except Exception as e:
-        logger.error(f"Error processing query: {str(e)}")
+        logger.error(f"Error processing query: {str(e)}", exc_info=True)
         return jsonify({
             "success": False,
             "error": f"Internal server error: {str(e)}"
@@ -123,7 +140,7 @@ def reset_system():
         })
     
     except Exception as e:
-        logger.error(f"Error resetting system: {str(e)}")
+        logger.error(f"Error resetting system: {str(e)}", exc_info=True)
         return jsonify({
             "success": False,
             "error": f"Failed to reset system: {str(e)}"
@@ -139,4 +156,5 @@ def internal_error(error):
 
 if __name__ == '__main__':
     logger.info("Starting Flask backend server...")
-    app.run(host='0.0.0.0', port=8000, debug=False)
+    # Use debug=True for development to see more detailed errors
+    app.run(host='0.0.0.0', port=8000, debug=True)
