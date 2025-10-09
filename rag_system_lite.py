@@ -133,7 +133,7 @@ Please provide a clear and accurate answer based on the context provided. If you
                         "content": prompt
                     }
                 ],
-                model="llama3-8b-8192",
+                model="llama-3.1-8b-instant",
                 temperature=0.3,
                 max_tokens=1000
             )

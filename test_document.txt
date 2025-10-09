@@ -1,0 +1,19 @@
+Sample Document for Testing
+
+This is a test document about artificial intelligence and machine learning.
+
+Machine learning is a subset of AI that focuses on algorithms that can learn 
+from and make predictions on data. It enables computers to improve their 
+performance on tasks through experience.
+
+Deep learning uses neural networks with multiple layers to process complex 
+patterns in large amounts of data. It has revolutionized fields like computer 
+vision and natural language processing.
+
+Key concepts in machine learning include:
+- Supervised learning: Learning from labeled training data
+- Unsupervised learning: Finding patterns in unlabeled data  
+- Neural networks: Computing systems inspired by biological neural networks
+- Training data: Examples used to teach machine learning models
+
+This document serves as a test for the PDF question-answering system.
